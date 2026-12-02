@@ -1,0 +1,80 @@
+{
+  "generated_at": "2026-12-02T23:46:00",
+  "error_handling_tests": [
+    {
+      "scenario": "source_missing",
+      "passed": true,
+      "caught_error": "Source file tidak ditemukan (source mati): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmps8s1mwsc\\non_existent_source.csv"
+    },
+    {
+      "scenario": "source_empty",
+      "passed": true,
+      "caught_error": "Source file kosong (0 bytes): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmps8s1mwsc\\empty.csv"
+    },
+    {
+      "scenario": "corrupt_schema",
+      "passed": true,
+      "caught_error": "Schema CSV corrupt, kolom hilang: ['Blood Type', 'Medical Condition', 'Date of Admission', 'Doctor', 'Hospital', 'Insurance Provider', 'Billing Amount', 'Room Number', 'Admission Type', 'Discharge Date', 'Medication', 'Test Results']"
+    },
+    {
+      "scenario": "corrupt_rows_spike",
+      "passed": true,
+      "caught_error": "Data corrupt melebihi ambang batas: 50/200 baris (25.00% > 5.00%)."
+    },
+    {
+      "scenario": "db_unreachable",
+      "passed": true,
+      "caught_error": "connection to server at \"127.0.0.1\", port 59999 failed: Connection refused (0x0000274D/10061)\n\tIs the server running on that host and accepting TCP/IP connections?"
+    }
+  ],
+  "stress_benchmarks": [
+    {
+      "rows": 55500,
+      "csv_size_mb": 8.0,
+      "validate_sec": 1.179,
+      "mart_transform_sec": 0.193,
+      "total_sec": 1.372,
+      "throughput_rows_per_sec": 40451.9,
+      "peak_memory_mb": 19.87,
+      "invalid_ratio": 0.001946,
+      "mart_rows": {
+        "kpi_kunjungan_bulanan": 1098,
+        "kpi_pendapatan_bulanan": 305,
+        "kpi_waktu_tunggu": 183,
+        "kpi_okupansi_harian": 1857
+      }
+    },
+    {
+      "rows": 111000,
+      "csv_size_mb": 16.01,
+      "validate_sec": 1.973,
+      "mart_transform_sec": 0.309,
+      "total_sec": 2.281,
+      "throughput_rows_per_sec": 48662.9,
+      "peak_memory_mb": 38.06,
+      "invalid_ratio": 0.001946,
+      "mart_rows": {
+        "kpi_kunjungan_bulanan": 1098,
+        "kpi_pendapatan_bulanan": 305,
+        "kpi_waktu_tunggu": 183,
+        "kpi_okupansi_harian": 1857
+      }
+    },
+    {
+      "rows": 277500,
+      "csv_size_mb": 40.02,
+      "validate_sec": 4.957,
+      "mart_transform_sec": 0.984,
+      "total_sec": 5.941,
+      "throughput_rows_per_sec": 46709.3,
+      "peak_memory_mb": 92.62,
+      "invalid_ratio": 0.001946,
+      "mart_rows": {
+        "kpi_kunjungan_bulanan": 1098,
+        "kpi_pendapatan_bulanan": 305,
+        "kpi_waktu_tunggu": 183,
+        "kpi_okupansi_harian": 1857
+      }
+    }
+  ]
+}

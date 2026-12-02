@@ -10,20 +10,54 @@
   <modified_user>-</modified_user>
   <modified_date>2026/10/04 10:33:49.802</modified_date>
   <parameters>
-    </parameters>
+    <parameter>
+      <name>DB_HOST</name>
+      <default_value>localhost</default_value>
+      <description>PostgreSQL host</description>
+    </parameter>
+    <parameter>
+      <name>DB_PORT</name>
+      <default_value>5433</default_value>
+      <description>PostgreSQL port</description>
+    </parameter>
+    <parameter>
+      <name>DB_NAME</name>
+      <default_value>hospital_dw</default_value>
+      <description>PostgreSQL database name</description>
+    </parameter>
+    <parameter>
+      <name>DB_USER</name>
+      <default_value>postgres</default_value>
+      <description>PostgreSQL username</description>
+    </parameter>
+    <parameter>
+      <name>DB_PASS</name>
+      <default_value>postgres123</default_value>
+      <description>PostgreSQL password</description>
+    </parameter>
+    <parameter>
+      <name>DB_SSLMODE</name>
+      <default_value>prefer</default_value>
+      <description>PostgreSQL SSL mode (prefer/require)</description>
+    </parameter>
+  </parameters>
   <connection>
     <name>hospital_dw</name>
-    <server>localhost</server>
+    <server>${DB_HOST}</server>
     <type>POSTGRESQL</type>
     <access>Native</access>
-    <database>hospital_dw</database>
-    <port>5433</port>
-    <username>postgres</username>
-    <password>Encrypted 2be98afc86ad79d97bf1ebc75cdc3fd89</password>
+    <database>${DB_NAME}</database>
+    <port>${DB_PORT}</port>
+    <username>${DB_USER}</username>
+    <password>${DB_PASS}</password>
     <servername/>
     <data_tablespace/>
     <index_tablespace/>
     <attributes>
+      <attribute>
+        <code>EXTRA_OPTION_POSTGRESQL.sslmode</code>
+        <attribute>${DB_SSLMODE}</attribute>
+      </attribute>
       <attribute>
         <code>FORCE_IDENTIFIERS_TO_LOWERCASE</code>
         <attribute>N</attribute>
@@ -38,7 +72,7 @@
       </attribute>
       <attribute>
         <code>PORT_NUMBER</code>
-        <attribute>5433</attribute>
+        <attribute>${DB_PORT}</attribute>
       </attribute>
       <attribute>
         <code>PRESERVE_RESERVED_WORD_CASE</code>
@@ -384,7 +418,7 @@
       <attributes/>
       <specification_method>filename</specification_method>
       <trans_object_id/>
-      <filename>D:/Kuliah/Yanu/Semester 5/Data Engineering/P5/hospital-pipeline/02_load_dimensions.ktr</filename>
+      <filename>${Internal.Job.Filename.Directory}/02_load_dimensions.ktr</filename>
       <transname/>
       <arg_from_previous>N</arg_from_previous>
       <params_from_previous>N</params_from_previous>
@@ -423,7 +457,7 @@
       <attributes/>
       <specification_method>filename</specification_method>
       <trans_object_id/>
-      <filename>D:/Kuliah/Yanu/Semester 5/Data Engineering/P5/hospital-pipeline/03_load_fact.ktr</filename>
+      <filename>${Internal.Job.Filename.Directory}/03_load_fact.ktr</filename>
       <transname/>
       <arg_from_previous>N</arg_from_previous>
       <params_from_previous>N</params_from_previous>
