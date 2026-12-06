@@ -1,119 +1,165 @@
-# Hospital Data Mini-Platform: From Source Data to KPI Dashboard
+# Hospital Data Pipeline
 
-An end-to-end data engineering and BI prototype: raw CSV → staging → star-schema data warehouse → KPI data mart → interactive dashboard.
-Built as a university group project (Data Engineering, S1 Information Systems, UPN Veteran Jakarta).
+End-to-end ETL pipeline that transforms raw hospital admission records into a dimensional data warehouse and KPI data marts for operational analytics.
 
-**Live dashboard:** https://datastudio.google.com/reporting/1e04f2d2-1527-4adc-93f4-0ef93bd0f93a/page/tuTAG
-
-> **Data note:** The dataset is the public [Healthcare Dataset on Kaggle](https://www.kaggle.com/datasets/prasad22/healthcare-dataset) (CC0), **synthetic**, generated with Faker. Wait time is synthetically generated per admission type, and the bed capacity (600) is an assumption. Dashboard numbers demonstrate that the pipeline is consistent end to end; they do **not** describe a real hospital.
-
-## Business problem
-
-Hospital data is spread across systems and reported manually in Excel, which is slow and error-prone. Management needs a single, clean source of truth to monitor **visits, bed occupancy, wait time, and revenue**.
+---
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A[CSV<br/>healthcare_dataset.csv] --> B[Pentaho Data Integration<br/>3 transformations + 1 job]
-    B --> C[(PostgreSQL 16<br/>schema stg)]
-    C --> D[(PostgreSQL 16<br/>schema dw<br/>star schema)]
-    D --> E[Python pandas<br/>build_mart.py]
-    E --> F[(PostgreSQL 16<br/>schema mart<br/>4 KPI tables)]
-    F --> G[Google Sheets snapshot]
-    G --> H[Looker Studio dashboard]
+```
+CSV (raw)
+  └─► stg.healthcare_raw          Staging — load as-is
+        └─► dw.dim_*              Dimensions (date, patient, condition,
+            dw.fact_kunjungan       admission type, insurance)
+              └─► mart.kpi_*      Aggregated KPI tables
 ```
 
-The database runs in Docker, so the environment is easy to recreate.
+**Stack:** PostgreSQL 16 · Pentaho PDI · Python (pandas, SQLAlchemy) · Docker · Looker Studio
 
-### Star schema (`dw`)
+See [docs/database-inventory.md](docs/database-inventory.md) for the database, schema, table, column, row-count, and sample-row inventory.
 
-```mermaid
-erDiagram
-    fact_kunjungan }o--|| dim_patient : patient_key
-    fact_kunjungan }o--|| dim_date : "admission/discharge date_key"
-    fact_kunjungan }o--|| dim_condition : condition_key
-    fact_kunjungan }o--|| dim_admission_type : admission_type_key
-    fact_kunjungan }o--|| dim_insurance : insurance_key
+---
+
+## ETL Flow
+
+The pipeline is orchestrated by a single PDI job (`00_main.kjb`) that runs three transformations in sequence.
+
+### `00_main.kjb`
+![PDI Main Job](docs/screenshots/pdi_00_main_job.png)
+
+### `01_load_staging.ktr` — Raw load
+Reads `healthcare_dataset.csv` and loads all 55,500 rows into `stg.healthcare_raw` without transformation. Dirty data is preserved for auditability.
+
+![PDI Load Staging](docs/screenshots/pdi_01_load_staging.png)
+
+### `02_load_dimensions.ktr` — Dimension population
+Deduplicates records (534 excess copies removed) and populates five dimension tables using Lookup + Insert/Update steps (SCD Type 1). Dimension loads are re-runnable — duplicate keys are prevented at the DB level via unique indexes.
+
+![PDI Load Dimensions](docs/screenshots/pdi_02_load_dimensions.png)
+
+### `03_load_fact.ktr` — Fact load
+Joins all dimension keys, filters out 108 negative-billing rows at this step, computes `length_of_stay`, and inserts into `fact_kunjungan`. Net result: 55,500 → 54,860 rows (640 removed: 534 duplicates + 108 negative billing − 2 that overlap).
+
+![PDI Load Fact](docs/screenshots/pdi_03_load_fact.png)
+
+---
+
+## Schema
+
+```sql
+-- Dimensions
+dw.dim_date            (date_key, full_date, year, quarter, month, ...)
+dw.dim_patient         (patient_key, name, age, gender, blood_type)
+dw.dim_condition       (condition_key, medical_condition)
+dw.dim_admission_type  (admission_type_key, admission_type)
+dw.dim_insurance       (insurance_key, insurance_provider)
+
+-- Fact
+dw.fact_kunjungan      (admission_id, patient_key, admission_date_key,
+                         discharge_date_key, condition_key, admission_type_key,
+                         insurance_key, length_of_stay, wait_minutes, billing_amount, ...)
+
+-- Mart (built by etl/build_mart.py)
+mart.kpi_kunjungan_bulanan    -- visits by month / type / condition
+mart.kpi_pendapatan_bulanan   -- revenue by month / insurance provider
+mart.kpi_waktu_tunggu         -- wait time aggregates by month / type
+mart.kpi_okupansi_harian      -- daily bed occupancy
 ```
 
-1 fact table (`fact_kunjungan`, one row per admission) and 5 dimensions: date, patient, condition, admission type, insurance.
+---
 
-## Data quality
+## Data Summary
 
-| Stage | Change | Rows left |
+| Layer | Table | Rows |
 |---|---|---|
-| Loaded to staging | none | 55,500 |
-| Remove duplicates (Unique rows) | -534 | 54,966 |
-| Remove negative billing (Filter rows) | -106 | 54,860 |
-| Loaded to `fact_kunjungan` | none | 54,860 |
+| Staging | `stg.healthcare_raw` | 55,500 |
+| DW | `dw.fact_kunjungan` | 54,860 |
+| DW | `dw.dim_patient` | 54,944 |
+| DW | `dw.dim_date` | 1,888 |
+| DW | `dw.dim_condition` | 6 |
+| DW | `dw.dim_admission_type` | 3 |
+| DW | `dw.dim_insurance` | 5 |
+| Mart | `kpi_kunjungan_bulanan` | 1,098 |
+| Mart | `kpi_pendapatan_bulanan` | 305 |
+| Mart | `kpi_waktu_tunggu` | 183 |
+| Mart | `kpi_okupansi_harian` | 1,797 |
 
-Raw data stays untouched in `stg.healthcare_raw`, so removed rows remain traceable. Dimension loads use a NOT EXISTS pattern so the job can be re-run without duplicate keys.
-`dim_patient` has no medical record number in the source, so a natural key (Title-Cased name + age + gender + blood type) is used, giving 54,944 unique patients.
+**Period:** May 2019 – Aug 2024  
+**Removed:** 640 rows total — 534 duplicates + 108 negative billing − 2 overlap (55,500 → 54,860)  
+**Total billing:** $1,404,121,599.97  
+**Avg wait time:** 60.06 min · **Avg bed occupancy:** 77.58% (assumed capacity: 600 beds)
 
-## KPIs and reconciliation
+> `dim_patient` (54,944) > `fact_kunjungan` (54,860) because dimensions are populated from staging before the fact-load filter runs.
 
-Dashboard values were checked against direct SQL queries on PostgreSQL:
+---
 
-| KPI | PostgreSQL | Dashboard |
-|---|---|---|
-| Total visits | 54,860 | 54,860 |
-| Total revenue | Rp1,404,121,599.97 | Rp1,404,121,599.97 |
-| Avg. bed occupancy (assumes 600 beds) | 77.58% | 77.58 |
-| Avg. wait time (synthetic, minutes) | 60.06 | 60.06 |
+## Validation
 
-KPI tables in `mart`: `kpi_kunjungan_bulanan`, `kpi_pendapatan_bulanan`, `kpi_waktu_tunggu`, `kpi_okupansi_harian`.
+All four headline KPIs were reconciled directly against the database after pipeline completion:
 
-![Dashboard](docs/images/dashboard.png)
+| KPI | Dashboard | DB Query | Match |
+|---|---|---|---|
+| Total visits | 54,860 | `SELECT COUNT(*) FROM dw.fact_kunjungan` | ✓ |
+| Total billing | $1,404,121,599.97 | `SELECT ROUND(SUM(billing_amount)::numeric,2)` | ✓ |
+| Avg wait time | 60.06 min | `SELECT ROUND(AVG(wait_minutes)::numeric,2)` | ✓ |
+| Avg occupancy | 77.58% | `SELECT ROUND(AVG(okupansi_pct)::numeric,2) FROM mart.kpi_okupansi_harian` | ✓ |
 
-## Notable problems solved
+**Known issue — locale decimal parsing:** Google Sheets parsed `60.06` as `6,006` under an `id-ID` locale, producing an incorrect weighted average of 53.72 in an early version. Fixed by storing `total_menit_tunggu` (integer) in the mart and computing the weighted average inside Looker Studio instead of in Sheets.
 
-- **Pentaho step order:** all steps inside one transformation run in parallel, so dimensions could not be guaranteed to load before the fact table. Split into three transformations run sequentially by one job.
-- **Locale bug in Google Sheets:** with Indonesian locale, decimals like `22.9` were parsed as dates, skewing average wait time (53.72 instead of 60.06). Fixed by storing total minutes (integer) in the mart and computing `SUM(total_menit_tunggu) / SUM(jumlah_kunjungan)` in Looker Studio.
-- **Looker Studio cross-filtering** emptied other charts after one click; disabled it in chart interaction settings.
-- **Duplicate key** in `dim_date` on re-run; fixed with the NOT EXISTS load pattern.
+---
 
-## Tech stack
+## Dashboard
 
-Pentaho Data Integration CE 9.4 (Spoon) · PostgreSQL 16 · Docker · Python 3.13 (pandas, SQLAlchemy) · Looker Studio · Google Sheets
+> Live: [Looker Studio]((https://datastudio.google.com/reporting/1e04f2d2-1527-4adc-93f4-0ef93bd0f93a/page/tuTAG))
 
-## How to run
+![Dashboard Overview](docs/screenshots/dashboard_overview.png)
 
-```powershell
-# 1. Start PostgreSQL
-Copy-Item .env.example .env        # then edit POSTGRES_PASSWORD
+---
+
+## Running Locally
+
+**Prerequisites:** Docker Desktop, Python 3.10+, Pentaho Spoon 9.x
+
+For the full Windows setup, including the Pentaho path adjustments, see [docs/database-setup.md](docs/database-setup.md).
+
+```bash
+# 1. Start database (local dev only — credentials below are not for production)
 docker compose up -d
 
-# 2. Create schemas and tables
-docker cp sql/schema.sql hospital-pg:/tmp/schema.sql
-docker exec hospital-pg psql -U postgres -d hospital_dw -f /tmp/schema.sql
+# 2. Init schema
+docker exec -i hospital-pg psql -U postgres -d hospital_dw < etl/schema.sql
 
-# 3. Download healthcare_dataset.csv into data/raw/ (see data/raw/README.md)
+# 3. Run ETL — open 00_main.kjb in Pentaho Spoon and execute
 
-# 4. In Pentaho Spoon, open pentaho/00_main.kjb and run it
-#    (connection: localhost:5433, db hospital_dw; point the CSV step to data/raw/healthcare_dataset.csv)
-
-# 5. Build the KPI data mart
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+# 4. Build KPI mart
 pip install -r requirements.txt
-$env:POSTGRES_PASSWORD = "your_password"
-python python/build_mart.py
+python etl/build_mart.py
+
+# 5. Configure and run data quality checks (Python reads settings from .env)
+Copy-Item .env.example .env
+# Edit .env with the database credentials. Use an account that can read stg/dw
+# and create/replace mart.dq_results; do not use the dashboard's u_manajemen account.
+python dq_checks_pg.py
+# Or run the SQL script with psql (it will prompt for a password if needed):
+psql -h localhost -p 5433 -U postgres -d hospital_dw -f dq_checks_pg.sql
 ```
 
-`build_mart.py` also exports the four KPI tables to `docs/looker/*.csv`, which were uploaded to Google Sheets as the Looker Studio data source.
+Database: `localhost:5433` · user `postgres` · password `postgres123` · db `hospital_dw`
 
-## Limitations
+The SQL and Python runners use the same 16 checks and replace the previous snapshot in `mart.dq_results`. They do not update or delete records in `stg` or `dw`, and return a non-zero exit status if any check fails. The fixed row-count targets and synthetic `wait_minutes` ranges are specific to this project dataset.
 
-- Only 1 of the 4 designed sources (CSV) is implemented; SIMRS database, Excel unit files and lab API are design-only.
-- Pipeline runs manually (no scheduler); dashboard is a Google Sheets snapshot, not a live connection.
-- Patient identity masking was designed but not applied (data is already synthetic).
-- No doctor/clinic dimension: `doctor` and `hospital` are almost entirely unique values in this dataset.
+For Neon, set the connection values in `.env` and use `DB_SSLMODE=require`.
 
-## My contribution
+---
 
-> TODO: describe your part in 2–3 lines (e.g. which components you built).
+## Notes
 
-## Team
+- `wait_minutes` is synthetically generated — the source dataset has no wait time field.
+- Bed capacity (600) is assumed; the dataset does not include real capacity data.
+- Occupancy is computed as cumulative daily census: Σ admissions − Σ discharges. The first 30 days of data are excluded because the census starts from zero and is artificially low before the first discharges occur.
 
-> TODO: add teammates' GitHub profiles (with their permission).
+---
+
+## Author
+
+Yanuar Arifin — Data Engineering
