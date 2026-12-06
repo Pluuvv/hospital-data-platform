@@ -16,6 +16,8 @@ CSV (raw)
 
 **Stack:** PostgreSQL 16 · Pentaho PDI · Python (pandas, SQLAlchemy) · Docker · Looker Studio · **Prefect 3 (Orchestration)**
 
+See [docs/database-inventory.md](docs/database-inventory.md) for the database, schema, table, column, row-count, and sample-row inventory.
+
 ---
 
 ## Prefect Orchestration (New)

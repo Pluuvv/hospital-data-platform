@@ -1,7 +1,10 @@
-# Python
 .venv/
 __pycache__/
+.env
+data/raw/*.csv
 *.pyc
+
+# Python
 *.pyo
 *.pyd
 .Python
