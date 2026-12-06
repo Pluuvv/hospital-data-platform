@@ -14,11 +14,28 @@ CSV (raw)
               └─► mart.kpi_*      Aggregated KPI tables
 ```
 
-**Stack:** PostgreSQL 16 · Pentaho PDI · Python (pandas, SQLAlchemy) · Docker · Looker Studio
+**Stack:** PostgreSQL 16 · Pentaho PDI · Python (pandas, SQLAlchemy) · Docker · Looker Studio · **Prefect 3 (Orchestration)**
 
 ---
 
-## ETL Flow
+## Prefect Orchestration (New)
+
+Pipeline diorkestrasi oleh **Prefect 3** dengan fitur:
+- **Visual DAG** di UI (Graph view)
+- **Auto-retry** & **Caching** per task
+- **Artifacts** (Video, PDF, Markdown) langsung di UI
+- **Deployment & Scheduling** (Cron, Work Pools)
+- **Error Handling** & **Alerting**
+
+### Flow Utama
+| Flow | Deskripsi | Tasks |
+|------|-----------|-------|
+| `ETL_RSUD_Harian` | Pipeline ETL harian pasien | `extract_pasien` → `transform_pasien` → `load_dwh` |
+| `Render_Video_Rekap` | Generate video rekap harian | `render_video` + `create_markdown_artifact` |
+
+---
+
+## ETL Flow (Pentaho)
 
 The pipeline is orchestrated by a single PDI job (`00_main.kjb`) that runs three transformations in sequence.
 
