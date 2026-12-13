@@ -14,19 +14,9 @@
         <description>PostgreSQL host</description>
       </parameter>
       <parameter>
-        <name>DB_PORT</name>
-        <default_value>5433</default_value>
-        <description>PostgreSQL port</description>
-      </parameter>
-      <parameter>
         <name>DB_NAME</name>
         <default_value>hospital_dw</default_value>
         <description>PostgreSQL database name</description>
-      </parameter>
-      <parameter>
-        <name>DB_USER</name>
-        <default_value>postgres</default_value>
-        <description>PostgreSQL username</description>
       </parameter>
       <parameter>
         <name>DB_PASS</name>
@@ -34,9 +24,19 @@
         <description>PostgreSQL password</description>
       </parameter>
       <parameter>
+        <name>DB_PORT</name>
+        <default_value>5433</default_value>
+        <description>PostgreSQL port</description>
+      </parameter>
+      <parameter>
         <name>DB_SSLMODE</name>
         <default_value>prefer</default_value>
         <description>PostgreSQL SSL mode (prefer/require)</description>
+      </parameter>
+      <parameter>
+        <name>DB_USER</name>
+        <default_value>postgres</default_value>
+        <description>PostgreSQL username</description>
       </parameter>
     </parameters>
     <log>
@@ -460,28 +460,24 @@
     <created_date>2026/10/04 10:33:06.366</created_date>
     <modified_user>-</modified_user>
     <modified_date>2026/10/04 10:33:06.366</modified_date>
-    <key_for_session_key>H4sIAAAAAAAA/wMAAAAAAAAAAAA=</key_for_session_key>
+    <key_for_session_key>H4sIAAAAAAAAAAMAAAAAAAAAAAA=</key_for_session_key>
     <is_key_private>N</is_key_private>
   </info>
   <notepads>
   </notepads>
   <connection>
     <name>hospital_dw</name>
-    <server>${DB_HOST}</server>
+    <server>localhost</server>
     <type>POSTGRESQL</type>
     <access>Native</access>
-    <database>${DB_NAME}</database>
-    <port>${DB_PORT}</port>
-    <username>${DB_USER}</username>
-    <password>${DB_PASS}</password>
+    <database>hospital_dw</database>
+    <port>5433</port>
+    <username>postgres</username>
+    <password>Encrypted 2be98afc86ad79d97bf1ebc75cdc3fd89</password>
     <servername/>
     <data_tablespace/>
     <index_tablespace/>
     <attributes>
-      <attribute>
-        <code>EXTRA_OPTION_POSTGRESQL.sslmode</code>
-        <attribute>${DB_SSLMODE}</attribute>
-      </attribute>
       <attribute>
         <code>FORCE_IDENTIFIERS_TO_LOWERCASE</code>
         <attribute>N</attribute>
@@ -496,7 +492,7 @@
       </attribute>
       <attribute>
         <code>PORT_NUMBER</code>
-        <attribute>${DB_PORT}</attribute>
+        <attribute>5433</attribute>
       </attribute>
       <attribute>
         <code>PRESERVE_RESERVED_WORD_CASE</code>
@@ -838,7 +834,7 @@ WHERE NOT EXISTS (SELECT 1 FROM dw.dim_date x WHERE x.date_key = t.date_key)</sq
     </partitioning>
     <connection>hospital_dw</connection>
     <sql>SELECT DISTINCT s.medical_condition
-FROM stg.simrs_kunjungan s
+FROM stg.healthcare_raw s
 WHERE NOT EXISTS (SELECT 1 FROM dw.dim_condition d WHERE d.medical_condition = s.medical_condition)
 ORDER BY 1</sql>
     <limit>0</limit>
@@ -899,7 +895,7 @@ ORDER BY 1</sql>
     </partitioning>
     <connection>hospital_dw</connection>
     <sql>SELECT DISTINCT s.admission_type
-FROM stg.simrs_kunjungan s
+FROM stg.healthcare_raw s
 WHERE NOT EXISTS (SELECT 1 FROM dw.dim_admission_type d WHERE d.admission_type = s.admission_type)
 ORDER BY 1</sql>
     <limit>0</limit>
@@ -960,7 +956,7 @@ ORDER BY 1</sql>
     </partitioning>
     <connection>hospital_dw</connection>
     <sql>SELECT DISTINCT s.insurance_provider
-FROM stg.simrs_kunjungan s
+FROM stg.healthcare_raw s
 WHERE NOT EXISTS (SELECT 1 FROM dw.dim_insurance d WHERE d.insurance_provider = s.insurance_provider)
 ORDER BY 1</sql>
     <limit>0</limit>
@@ -1022,7 +1018,7 @@ ORDER BY 1</sql>
     <connection>hospital_dw</connection>
     <sql>SELECT DISTINCT initcap(lower(trim(s.name))) AS name,
        s.age, s.gender, s.blood_type
-FROM stg.simrs_kunjungan s
+FROM stg.healthcare_raw s
 WHERE NOT EXISTS (
   SELECT 1 FROM dw.dim_patient d
   WHERE d.name = initcap(lower(trim(s.name)))
