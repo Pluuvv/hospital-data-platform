@@ -469,6 +469,8 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 
 **Tips rekam:** satu orang satu segmen, cut antar segmen. Tidak perlu merekam full run dari nol; cukup tunjukkan run yang sedang berjalan + hasil akhir. Kalau waktu mepet, pakai `--skip-pentaho` untuk segmen mart/DQ, lalu jelaskan staging/DW dari rekaman terpisah.
 
+> **Cara teknis merekam, setting OBS, shot list detail, dan cara upload Google Drive: lihat `VIDEO_DEMO_GUIDE.md`.**
+
 ---
 
 ## 7. Q&A Cheat Sheet
