@@ -20,26 +20,35 @@ See [docs/database-inventory.md](docs/database-inventory.md) for the database, s
 
 ---
 
-## Prefect Orchestration (New)
+## Prefect Orchestration
 
-Pipeline diorkestrasi oleh **Prefect 3** dengan fitur:
-- **Visual DAG** di UI (Graph view)
-- **Auto-retry** & **Caching** per task
-- **Artifacts** (Video, PDF, Markdown) langsung di UI
-- **Deployment & Scheduling** (Cron, Work Pools)
-- **Error Handling** & **Alerting**
+Pipeline diorkestrasi oleh **Prefect 3** melalui `orchestration/hospital_flow.py`:
+
+- **Graph view** 7 task berurutan di UI
+- **Auto-retry** per task: validasi source 2x, DB health 3x, staging/DW 1x, mart 2x, DQ 1x
+- **Artifact** Markdown `hospital-pipeline-summary` berisi ringkasan tiap run
+- **Scheduling** harian `0 2 * * *` lewat `flow.serve(name="daily-hospital-etl")`
+- **Fail-fast**: source tidak valid atau DB mati menghentikan flow sebelum menyentuh warehouse
 
 ### Flow Utama
-| Flow | Deskripsi | Tasks |
-|------|-----------|-------|
-| `ETL_RSUD_Harian` | Pipeline ETL harian pasien | `extract_pasien` → `transform_pasien` → `load_dwh` |
-| `Render_Video_Rekap` | Generate video rekap harian | `render_video` + `create_markdown_artifact` |
+
+Flow: `hospital-data-pipeline`
+
+| # | Task | Fungsi |
+|---|---|---|
+| 1 | Pre-flight Source CSV Validation | cek file, schema, baris corrupt, billing negatif |
+| 2 | Database Health Check | tes koneksi + schema |
+| 3 | Pentaho Load Staging (Pan) | jalankan `01_load_staging.ktr` |
+| 4 | Pentaho Load DW Job (Kitchen) | jalankan `00_main.kjb` (transformasi `02` + `03`) |
+| 5 | Build KPI Mart & Looker CSVs | jalankan `etl/build_mart.py` |
+| 6 | Data Quality Gate (16 Checks) | jalankan `dq_checks_pg.py` |
+| 7 | Record Pipeline Telemetry | tulis `logs/pipeline_runs.jsonl` |
 
 ---
 
 ## ETL Flow (Pentaho)
 
-The pipeline is orchestrated by a single PDI job (`00_main.kjb`) that runs three transformations in sequence.
+The pipeline is orchestrated by a single PDI job (`00_main.kjb`) that runs **two** transformations in sequence (`02_load_dimensions` → `03_load_fact`). Staging (`01_load_staging.ktr`) is run separately by Prefect via `Pan.bat` before the job starts.
 
 ### `00_main.kjb`
 ![PDI Main Job](docs/screenshots/pdi_00_main_job.png)
@@ -55,7 +64,7 @@ Deduplicates records (534 excess copies removed) and populates five dimension ta
 ![PDI Load Dimensions](docs/screenshots/pdi_02_load_dimensions.png)
 
 ### `03_load_fact.ktr` — Fact load
-Joins all dimension keys, filters out 108 negative-billing rows at this step, computes `length_of_stay`, and inserts into `fact_kunjungan`. Net result: 55,500 → 54,860 rows (640 removed: 534 duplicates + 108 negative billing − 2 that overlap).
+Joins all dimension keys, removes the 106 negative-billing rows that remain after deduplication, computes `length_of_stay`, and inserts into `fact_kunjungan`. Net result: 55,500 → 54,860 rows (640 removed: 534 duplicates + 108 negative billing − 2 that overlap).
 
 ![PDI Load Fact](docs/screenshots/pdi_03_load_fact.png)
 
@@ -127,7 +136,7 @@ All four headline KPIs were reconciled directly against the database after pipel
 
 ## Dashboard
 
-> Live: [Looker Studio]((https://datastudio.google.com/reporting/1e04f2d2-1527-4adc-93f4-0ef93bd0f93a/page/tuTAG))
+> Live: [Looker Studio](https://datastudio.google.com/reporting/1e04f2d2-1527-4adc-93f4-0ef93bd0f93a/page/tuTAG)
 
 ![Dashboard Overview](docs/screenshots/dashboard_overview.png)
 
@@ -139,16 +148,23 @@ All four headline KPIs were reconciled directly against the database after pipel
 
 For the full Windows setup, including the Pentaho path adjustments, see [docs/database-setup.md](docs/database-setup.md).
 
-```bash
+```powershell
 # 1. Start database (local dev only — credentials below are not for production)
 docker compose up -d
 
-# 2. Init schema
-docker exec -i hospital-pg psql -U postgres -d hospital_dw < etl/schema.sql
+# 2. Init schema (schema mart wajib ada sebelum build_mart.py)
+Get-Content etl/schema.sql -Raw | docker exec -i hospital-pg psql -U postgres -d hospital_dw
+docker exec hospital-pg psql -U postgres -d hospital_dw -c "CREATE SCHEMA IF NOT EXISTS mart;"
 
-# 3. Run ETL — open 00_main.kjb in Pentaho Spoon and execute
+# 3. Run the full pipeline with Prefect (staging -> DW -> mart -> DQ -> telemetry)
+#    Terminal 1:
+prefect server start
+#    Terminal 2:
+$env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
+python orchestration/hospital_flow.py
+#    Manual alternative: run 01_load_staging.ktr with Pan, then 00_main.kjb with Kitchen.
 
-# 4. Build KPI mart
+# 4. Build KPI mart manually (optional; already done by the Prefect flow)
 pip install -r requirements.txt
 python etl/build_mart.py
 
@@ -165,7 +181,7 @@ Database: `localhost:5433` · user `postgres` · password `postgres123` · db `h
 
 The SQL and Python runners use the same 16 checks and replace the previous snapshot in `mart.dq_results`. They do not update or delete records in `stg` or `dw`, and return a non-zero exit status if any check fails. The fixed row-count targets and synthetic `wait_minutes` ranges are specific to this project dataset.
 
-For Neon, set the connection values in `.env` and use `DB_SSLMODE=require`.
+For Neon, set the connection values in `.env` and use `DB_SSLMODE=require`. Note: `02_load_dimensions.ktr` and `03_load_fact.ktr` currently store their own hardcoded `localhost:5433` connection, so update the `hospital_dw` connection in Spoon first or run the demo against the local Docker database.
 
 ---
 

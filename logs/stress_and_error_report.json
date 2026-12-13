@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-02T23:46:00",
+  "generated_at": "2026-12-13T15:07:29",
   "error_handling_tests": [
     {
       "scenario": "source_missing",
       "passed": true,
-      "caught_error": "Source file tidak ditemukan (source mati): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmps8s1mwsc\\non_existent_source.csv"
+      "caught_error": "Source file tidak ditemukan (source mati): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmp_nfvzypy\\non_existent_source.csv"
     },
     {
       "scenario": "source_empty",
       "passed": true,
-      "caught_error": "Source file kosong (0 bytes): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmps8s1mwsc\\empty.csv"
+      "caught_error": "Source file kosong (0 bytes): C:\\Users\\RIZKYA~1\\AppData\\Local\\Temp\\tmp_nfvzypy\\empty.csv"
     },
     {
       "scenario": "corrupt_schema",
@@ -31,10 +31,10 @@
     {
       "rows": 55500,
       "csv_size_mb": 8.0,
-      "validate_sec": 1.179,
-      "mart_transform_sec": 0.193,
-      "total_sec": 1.372,
-      "throughput_rows_per_sec": 40451.9,
+      "validate_sec": 1.868,
+      "mart_transform_sec": 0.33,
+      "total_sec": 2.198,
+      "throughput_rows_per_sec": 25250.2,
       "peak_memory_mb": 19.87,
       "invalid_ratio": 0.001946,
       "mart_rows": {
@@ -47,10 +47,10 @@
     {
       "rows": 111000,
       "csv_size_mb": 16.01,
-      "validate_sec": 1.973,
-      "mart_transform_sec": 0.309,
-      "total_sec": 2.281,
-      "throughput_rows_per_sec": 48662.9,
+      "validate_sec": 3.604,
+      "mart_transform_sec": 0.592,
+      "total_sec": 4.195,
+      "throughput_rows_per_sec": 26460.1,
       "peak_memory_mb": 38.06,
       "invalid_ratio": 0.001946,
       "mart_rows": {
@@ -63,11 +63,11 @@
     {
       "rows": 277500,
       "csv_size_mb": 40.02,
-      "validate_sec": 4.957,
-      "mart_transform_sec": 0.984,
-      "total_sec": 5.941,
-      "throughput_rows_per_sec": 46709.3,
-      "peak_memory_mb": 92.62,
+      "validate_sec": 8.674,
+      "mart_transform_sec": 1.354,
+      "total_sec": 10.028,
+      "throughput_rows_per_sec": 27672.5,
+      "peak_memory_mb": 92.49,
       "invalid_ratio": 0.001946,
       "mart_rows": {
         "kpi_kunjungan_bulanan": 1098,

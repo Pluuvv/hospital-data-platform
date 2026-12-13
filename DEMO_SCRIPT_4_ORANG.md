@@ -2,7 +2,13 @@
 
 > **Run-of-show ini mengikuti kode aktual di repo:** flow `hospital-data-pipeline` (7 task), Prefect 3.9.6, PostgreSQL 16, Pentaho PDI, Python, dan Looker Studio.
 >
-> **Jangan pakai `DEMO_SCRIPT.md` / `DEMO_CHEATSHEET.md` lama untuk demo ini.** Keduanya memakai nama flow fiktif (`ETL_RSUD_Harian`, `SIMRS`, `Render_Video_Rekap`) yang tidak ada di kode utama. File ini yang dipakai.
+> **File lama sudah dihapus.** `DEMO_SCRIPT.md`, `DEMO_CHEATSHEET.md`, dan `setup_demo.py` versi lama memakai nama flow fiktif (`ETL_RSUD_Harian`, `SIMRS`, `Render_Video_Rekap`) yang tidak ada di kode utama, jadi sudah dibuang dari repo. Kalau masih ada salinan di laptop, jangan dipakai. File ini yang dipakai.
+
+> **Update 13 Des 2026 (setelah uji E2E penuh):** ada 4 tambahan penting —
+> 1. Runner **wajib** meng-export `$env:PREFECT_API_URL`; tanpa itu run masuk ke temporary server dan **tidak muncul di UI 4200**.
+> 2. Tab Flow Runs masih menyimpan 3 run **FAILED** dari 7 Des; urutkan terbaru atau jelaskan itu run uji kegagalan.
+> 3. Satu layar, satu pembicara: P1 share → P2 → P3 → P4 → P1. Serahkan remote saat handoff.
+> 4. Q&A sekarang punya pembagian penjawab (Bagian 7).
 
 ---
 
@@ -46,6 +52,13 @@ Target: `raw = 55500`, `fact = 54860`.
 | 5:30–8:45 | **P3** | Analytics & Data Quality Engineer | 4 mart KPI, 16 DQ, dashboard | Output `build_mart.py`, `dq_checks_pg.py`, Looker |
 | 8:45–12:30 | **P4** | Orchestration & Reliability Engineer | Prefect 7 task, retry, serve, fault injection, stress test | Prefect UI + `stress_and_error_report.json` |
 | 12:30–13:00 | **P1** | Penutup | Rangkuman + Q&A | — |
+
+### Aturan main saat tampil
+
+- **Satu layar, satu pembicara.** P1 share screen → P2 ambil alih → P3 → P4 → P1. Saat handoff, serahkan remote/kabel dan ucapkan satu kalimat penyambung.
+- **File lama sudah dihapus dari repo.** Kalau masih ada salinan lokal (`DEMO_SCRIPT.md`, `DEMO_CHEATSHEET.md`, `setup_demo.py`), jangan dibuka. Semua yang ditampilkan dari daftar di Bagian 3.
+- **Jangan klaim berlebihan:** data ini sintetis, artifact Prefect = Markdown (bukan video), dan tidak ada worker terpisah untuk `--serve`.
+- **Kalau ditanya angka yang tidak yakin:** jangan menebak. Bilang "angkanya ada di database, saya tunjukkan" lalu lempar ke pemilik segmen.
 
 ---
 
@@ -104,6 +117,7 @@ Target: `raw = 55500`, `fact = 54860`.
   .\.venv\Scripts\Activate.ps1
   $env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
   ```
+  **Wajib.** Tanpa variabel ini, `hospital_flow.py` menjalankan *temporary server* sendiri: flow tetap sukses di terminal, tapi **tidak muncul di UI 4200** (sudah saya buktikan saat uji).
 
 - [ ] **Spoon sudah dibuka** dengan `01_load_staging.ktr`, `02_load_dimensions.ktr`, `03_load_fact.ktr`.
   Tes koneksi `hospital_dw` di Spoon: klik kanan connection -> **Test**. Kalau gagal, password lokal bukan `postgres123`; samakan dulu.
@@ -146,7 +160,14 @@ Target: `raw = 55500`, `fact = 54860`.
 | **P1** | Diagram arsitektur, struktur repo, angka 55.500 | "Ini masalah data mentah dan solusi berlapisnya" |
 | **P2** | CSV, 3 file KTR, count DB | "640 dibuang = 534 duplikat + 106 negatif tersisa" |
 | **P3** | Output mart, 16 DQ PASS, Looker | "Rata-rata tunggu 60,06 menit; okupansi 77,58%" |
-| **P4** | Prefect UI, full run, retry, stress test | "5/5 fault injection PASS; 46.709 baris/detik" |
+| **P4** | Prefect UI, full run, retry, stress test | "5/5 fault injection PASS; ±27–47 ribu baris/detik" |
+
+**Pembagian command (biar tidak rebutan terminal):**
+
+- **P1** — tidak menjalankan command; hanya buka `README.md` dan struktur folder.
+- **P2** — hanya query `psql` (count staging/fact/dimensi). Jangan jalankan flow.
+- **P3** — `python etl\build_mart.py` dan `python dq_checks_pg.py`.
+- **P4** — full flow, `--serve`, dan `python orchestration\stress_test.py`.
 
 ---
 
@@ -355,11 +376,15 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 **Langkah:**
 
 1. Buka Prefect UI `http://127.0.0.1:4200`, tab **Flow Runs**. Tunjukkan run baseline yang sudah hijau.
+   - Kalau terlihat 3 run **FAILED** tanggal 7 Des, jangan panik: itu run uji kegagalan. Urutkan **Start Time terbaru** atau filter state `Completed`, lalu tunjuk run hijau hari ini.
+   - Kalau run baru tidak muncul: cek `$env:PREFECT_API_URL` di terminal runner; tanpa itu run masuk temporary server dan tidak terdaftar di UI.
 
 2. Jalankan full E2E live:
    ```powershell
    .\.venv\Scripts\python orchestration\hospital_flow.py
    ```
+   > **Cold start:** run pertama bisa 30–60 detik lebih lama karena JVM/Pentaho baru dinyalakan. Jangan panik dan jangan hentikan; lihat log staging di terminal. Setelah pernah jalan sekali, run berikutnya ±30 detik.
+   
    Sambil berjalan, pindah ke UI dan klik run baru. Tunjukkan:
    - **Graph**: 7 task berurutan:
      1. Pre-flight Source CSV Validation
@@ -389,17 +414,17 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
    ```
    Expected:
    - 5 skenario PASS: source missing, source empty, corrupt schema, corrupt rows >5%, DB unreachable.
-   - Benchmark:
+   - Benchmark (angka bervariasi tergantung beban mesin; ini contoh dari run 13 Des 2026):
      | Rows | Total | Throughput | Peak RAM |
      |---:|---:|---:|---:|
-     | 55.500 | 1,372 s | 40.451 rows/s | 19,87 MB |
-     | 111.000 | 2,281 s | 48.663 rows/s | 38,06 MB |
-     | 277.500 | 5,941 s | 46.709 rows/s | 92,62 MB |
+     | 55.500 | ±1,4–2,2 s | ±25–40 rb rows/s | ±19,9 MB |
+     | 111.000 | ±2,3–4,2 s | ±26–49 rb rows/s | ±38,1 MB |
+     | 277.500 | ±6,0–10,0 s | ±27–47 rb rows/s | ±92,5 MB |
 
 6. Buka `logs/stress_and_error_report.json` untuk bukti JSON.
 
 **Narasi (baca):**
-> "Terakhir, orkestrasi dan ketahanan. Semua langkah tadi dibungkus dalam satu flow Prefect bernama `hospital-data-pipeline` dengan tujuh task: validasi source, health check database, staging, data warehouse, mart, DQ gate, dan telemetry. Saya jalankan end-to-end sekarang. Kalau source corrupt atau database mati, flow berhenti sebelum menyentuh warehouse; task juga punya retry untuk gangguan sementara. Setelah run, Prefect menampilkan graph, log per task, durasi, dan artifact ringkasan. Untuk jadwal produksi, flow bisa di-serve dengan cron harian jam 2. Terakhir, saya jalankan fault injection dan stress test: lima skenario gangguan semuanya PASS, dan pada 277.500 baris throughput-nya 46.709 baris per detik dengan peak RAM 92,6 MB. Artinya pipeline tidak hanya jalan, tapi juga terpantau dan teruji."
+> "Terakhir, orkestrasi dan ketahanan. Semua langkah tadi dibungkus dalam satu flow Prefect bernama `hospital-data-pipeline` dengan tujuh task: validasi source, health check database, staging, data warehouse, mart, DQ gate, dan telemetry. Saya jalankan end-to-end sekarang. Kalau source corrupt atau database mati, flow berhenti sebelum menyentuh warehouse; task juga punya retry untuk gangguan sementara. Setelah run, Prefect menampilkan graph, log per task, durasi, dan artifact ringkasan. Untuk jadwal produksi, flow bisa di-serve dengan cron harian jam 2. Terakhir, saya jalankan fault injection dan stress test: lima skenario gangguan semuanya PASS, dan pada 277.500 baris throughput-nya sekitar 27 sampai 47 ribu baris per detik dengan peak RAM sekitar 92 MB. Artinya pipeline tidak hanya jalan, tapi juga terpantau dan teruji."
 
 **Jangan salah klaim:**
 - Flow aktual membuat artifact **Markdown** `hospital-pipeline-summary`, **bukan artifact video**. Video demo adalah deliverable terpisah.
@@ -428,7 +453,7 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 | KPI | 54.860 kunjungan; $1.404.121.599,97; 60,06 menit; 77,58% |
 | DQ | 16/16 PASS |
 | Fault injection | 5/5 PASS |
-| Stress | 277.500 baris; 5,941 s; 46.709 rows/s; 92,62 MB |
+| Stress | 277.500 baris; ±6–10 s; ±27–47 rb rows/s; ±92,5 MB |
 
 ---
 
@@ -447,6 +472,8 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 ---
 
 ## 7. Q&A Cheat Sheet
+
+**Pembagian penjawab:** P1 = arsitektur, alasan desain, dataset; P2 = Pentaho, staging, dimensi/fakta, angka 640; P3 = mart, DQ, dashboard, asumsi 600 bed; P4 = Prefect, retry, cron/`--serve`, stress test. Kalau pertanyaan campuran, pemilik segmen terakhir yang menjawab, baru ditambah pemilik lain.
 
 | Pertanyaan | Jawaban singkat |
 |---|---|
@@ -478,6 +505,8 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 | Looker tidak bisa dibuka | Tampilkan `docs/screenshots/dashboard_overview.png`. |
 | Waktu habis | Jalankan `--skip-pentaho`, lewati stress test live, tunjukkan JSON hasil yang sudah ada. |
 | Pentaho path error | Cek `PENTAHO_HOME`; buka Spoon dan betulkan path KTR/KJB. |
+| Pan/Kitchen gagal saat live | Jangan mengulang terus. Buka `logs/pdi_staging.log` / `logs/pdi_dw.log`, sebut penyebabnya, lalu lanjut dengan `--skip-pentaho` dan tampilkan data baseline yang sudah ada. |
+| Run baru tidak muncul di UI | `$env:PREFECT_API_URL` belum di-set di terminal runner; set lalu jalankan ulang. |
 
 ---
 
@@ -489,7 +518,7 @@ validasi source -> health check DB -> staging -> DW -> mart -> 16 DQ -> telemetr
 | 3 masalah data | `01` staging as-is | 1.098/305/183/1.797 | 7 task graph |
 | Arsitektur 4 lapis | `02` 5 dimensi SCD1 | 16/16 DQ PASS | Logs + retry |
 | 55.500 -> 54.860 | `03` dedup + filter + lookup | 4 KPI Looker | `--serve` cron |
-| Handoff ke P2 | 640 = 534 + 106 | Caveat: wait sintetis, 600 bed | 5/5 fault + 46.709 rows/s |
+| Handoff ke P2 | 640 = 534 + 106 | Caveat: wait sintetis, 600 bed | 5/5 fault + ±27–47 rb rows/s |
 
 ---
 
