@@ -189,3 +189,77 @@ Pastikan:
 - [ ] Link Google Drive bisa dibuka akun lain.
 
 **Fokusnya bukan hafal angka, tapi menunjukkan alur:** source → staging → warehouse → mart → dashboard → orchestration → reliability.
+
+---
+
+## 8. Command sheet — copy-paste
+
+### Terminal 1 — Prefect server (jalankan dulu, biarkan hidup)
+
+```powershell
+cd "D:\Kuliah\Yanu\Semester 5\Data Engineering\P5\hospital-pipeline"
+.\.venv\Scripts\Activate.ps1
+prefect server start
+```
+
+### Terminal 2 — semua command lain
+
+```powershell
+cd "D:\Kuliah\Yanu\Semester 5\Data Engineering\P5\hospital-pipeline"
+.\.venv\Scripts\Activate.ps1
+$env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
+```
+
+**Sebelum rekam — jalankan berurutan:**
+
+```powershell
+# 1. Database
+docker compose up -d
+docker compose ps
+
+# 2. Cek KTR (target: tidak ada output)
+Select-String -Path 02_load_dimensions.ktr,03_load_fact.ktr -Pattern "simrs_kunjungan"
+
+# 3. Cek angka inti
+docker exec hospital-pg psql -U postgres -d hospital_dw -c "SELECT (SELECT count(*) FROM stg.healthcare_raw) AS raw, (SELECT count(*) FROM dw.fact_kunjungan) AS fact;"
+docker exec hospital-pg psql -U postgres -d hospital_dw -c "SELECT 'dim_date' AS tabel, count(*) FROM dw.dim_date UNION ALL SELECT 'dim_patient', count(*) FROM dw.dim_patient UNION ALL SELECT 'dim_condition', count(*) FROM dw.dim_condition UNION ALL SELECT 'dim_admission_type', count(*) FROM dw.dim_admission_type UNION ALL SELECT 'dim_insurance', count(*) FROM dw.dim_insurance;"
+
+# 4. Baseline Prefect (biar ada run hijau di UI)
+python orchestration\hospital_flow.py --dry-run
+python orchestration\hospital_flow.py
+
+# 5. Siapkan output yang akan ditunjukkan di video
+python etl\build_mart.py
+python dq_checks_pg.py
+python orchestration\stress_test.py
+
+# 6. Siapkan bukti di layar
+Get-ChildItem docs\looker\*.csv | Select-Object Name,Length
+Get-Content logs\pipeline_runs.jsonl -Tail 1
+notepad logs\stress_and_error_report.json
+
+# 7. Buka tab browser
+Start-Process "http://127.0.0.1:4200"
+Start-Process "https://datastudio.google.com/reporting/1e04f2d2-1527-4adc-93f4-0ef93bd0f93a/page/tuTAG"
+```
+
+**Saat rekam — per segmen:**
+
+```powershell
+# P2 — tunjuk angka (cepat, aman dijalankan ulang)
+docker exec hospital-pg psql -U postgres -d hospital_dw -c "SELECT (SELECT count(*) FROM stg.healthcare_raw) AS raw, (SELECT count(*) FROM dw.fact_kunjungan) AS fact;"
+
+# P3 — aman dijalankan ulang (±3 detik)
+python etl\build_mart.py
+Get-ChildItem docs\looker\*.csv | Select-Object Name,Length
+python dq_checks_pg.py
+
+# P4 — bukti telemetry + stress (tanpa menjalankan ulang stress test)
+Get-Content logs\pipeline_runs.jsonl -Tail 1
+notepad logs\stress_and_error_report.json
+
+# P4 — opsional: run live. Kalau dipakai, cut ke run COMPLETED di UI.
+python orchestration\hospital_flow.py
+```
+
+**Jangan dijalankan:** `etl/schema.sql` (menghapus tabel), `python setup_demo.py` (flow fiktif), `prefect worker start` (tidak dipakai `--serve`), dan file demo lama yang sudah dihapus.
