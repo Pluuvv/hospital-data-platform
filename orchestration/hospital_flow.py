@@ -9,8 +9,10 @@ Flow:
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -58,6 +60,45 @@ def _get_db_params() -> dict[str, str]:
     }
 
 
+PENTAHO_MAIN_CLASSES = {
+    "Pan": "org.pentaho.di.pan.Pan",
+    "Kitchen": "org.pentaho.di.kitchen.Kitchen",
+}
+
+
+def _resolve_pentaho_java() -> Path:
+    """Locate the Java runtime that Pentaho uses.
+
+    Pentaho 9.4's Pan.bat/Kitchen.bat wrappers mangle command-line arguments on
+    Windows: every ``/param:`` is answered with "Command line option not
+    understood" while the process still exits 0, silently loading nothing.
+    We bypass the wrappers and call the launcher directly, exactly like
+    Spoon.bat does internally.
+    """
+    java_home = os.getenv("PENTAHO_JAVA_HOME") or os.getenv("JAVA_HOME")
+    if java_home:
+        candidate = Path(java_home) / "bin" / "java.exe"
+        if candidate.exists():
+            return candidate
+
+    for pattern in (
+        r"C:\Program Files\Eclipse Adoptium\jdk-8*\bin\java.exe",
+        r"C:\Program Files\Java\jdk1.8*\bin\java.exe",
+        r"C:\Program Files (x86)\Java\jre1.8*\bin\java.exe",
+    ):
+        matches = sorted(glob.glob(pattern))
+        if matches:
+            return Path(matches[-1])
+
+    java_on_path = shutil.which("java")
+    if java_on_path:
+        return Path(java_on_path)
+
+    raise FileNotFoundError(
+        "Java executable not found. Set PENTAHO_JAVA_HOME or JAVA_HOME to a Java 8 JDK."
+    )
+
+
 def _run_pentaho_cli(
     executable_name: str,
     target_file: Path,
@@ -65,18 +106,31 @@ def _run_pentaho_cli(
     params: dict[str, str],
     pentaho_home: Path = DEFAULT_PENTAHO_HOME,
 ) -> dict[str, Any]:
-    """Execute Pentaho Pan.bat or Kitchen.bat with parameterized DB credentials."""
-    exe_path = pentaho_home / executable_name
-    if not exe_path.exists():
-        raise FileNotFoundError(f"Pentaho CLI executable not found: {exe_path}")
+    """Execute a Pentaho transformation/job through the Java launcher."""
+    launcher = pentaho_home / "launcher" / "launcher.jar"
+    if not launcher.exists():
+        raise FileNotFoundError(f"Pentaho launcher not found: {launcher}")
+    if executable_name not in PENTAHO_MAIN_CLASSES:
+        raise ValueError(f"Unsupported Pentaho executable: {executable_name}")
     if not target_file.exists():
         raise FileNotFoundError(f"Pentaho artifact not found: {target_file}")
 
+    java_exe = _resolve_pentaho_java()
     log_file.parent.mkdir(parents=True, exist_ok=True)
+    if log_file.exists():
+        log_file.unlink()
+
     cmd = [
-        "cmd.exe",
-        "/c",
-        str(exe_path),
+        str(java_exe),
+        "-Xms1024m",
+        "-Xmx2048m",
+        r"-Djava.library.path=libswt\win64",
+        "-jar",
+        r"launcher\launcher.jar",
+        "-lib",
+        r"..\libswt\win64",
+        "-main",
+        PENTAHO_MAIN_CLASSES[executable_name],
         f"/file:{target_file}",
         "/level:Basic",
         f"/logfile:{log_file}",
@@ -85,12 +139,6 @@ def _run_pentaho_cli(
         cmd.append(f"/param:{key}={val}")
 
     start = time.perf_counter()
-    # Mask DB_PASS when logging command summary
-    safe_cmd_preview = " ".join(
-        "/param:DB_PASS=***" if arg.startswith("/param:DB_PASS=") else arg for arg in cmd
-    )
-    print(f"Executing Pentaho: {safe_cmd_preview}")
-
     proc = subprocess.run(
         cmd,
         cwd=str(pentaho_home),
@@ -101,7 +149,9 @@ def _run_pentaho_cli(
         timeout=900,
     )
     duration = round(time.perf_counter() - start, 2)
-    if proc.returncode != 0:
+
+    log_text = log_file.read_text(encoding="utf-8", errors="replace") if log_file.exists() else ""
+    if proc.returncode != 0 or "Finished!" not in log_text:
         tail = "\n".join((proc.stdout + "\n" + proc.stderr).splitlines()[-25:])
         raise RuntimeError(
             f"Pentaho {executable_name} failed with exit code {proc.returncode} "
@@ -115,6 +165,27 @@ def _run_pentaho_cli(
         "duration_sec": duration,
         "returncode": proc.returncode,
     }
+
+
+def _query_scalar(sql: str) -> int:
+    """Run a single-value query against the warehouse."""
+    db = _get_db_params()
+    conn = psycopg2.connect(
+        host=db["DB_HOST"],
+        port=db["DB_PORT"],
+        dbname=db["DB_NAME"],
+        user=db["DB_USER"],
+        password=db["DB_PASS"],
+        sslmode=db["DB_SSLMODE"],
+        connect_timeout=5,
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+            return int(row[0]) if row else 0
+    finally:
+        conn.close()
 
 
 @task(name="Pre-flight Source CSV Validation", retries=2, retry_delay_seconds=3)
@@ -186,12 +257,19 @@ def task_run_pentaho_staging(csv_path: str | Path) -> dict[str, Any]:
     params = _get_db_params()
     params["RAW_CSV_PATH"] = str(Path(csv_path).resolve())
     res = _run_pentaho_cli(
-        executable_name="Pan.bat",
+        executable_name="Pan",
         target_file=PROJECT_ROOT / "01_load_staging.ktr",
         log_file=LOGS_DIR / "pdi_staging.log",
         params=params,
     )
-    logger.info(f"Staging selesai dalam {res['duration_sec']}s")
+    raw_rows = _query_scalar("SELECT count(*) FROM stg.healthcare_raw;")
+    if raw_rows == 0:
+        raise RuntimeError(
+            "Staging selesai tanpa error, tetapi stg.healthcare_raw kosong. "
+            "Cek logs/pdi_staging.log."
+        )
+    logger.info(f"Staging selesai dalam {res['duration_sec']}s ({raw_rows} baris)")
+    res["rows_loaded"] = raw_rows
     return res
 
 
@@ -200,12 +278,19 @@ def task_run_pentaho_dw() -> dict[str, Any]:
     logger = get_run_logger()
     params = _get_db_params()
     res = _run_pentaho_cli(
-        executable_name="Kitchen.bat",
+        executable_name="Kitchen",
         target_file=PROJECT_ROOT / "00_main.kjb",
         log_file=LOGS_DIR / "pdi_dw.log",
         params=params,
     )
-    logger.info(f"DW Job selesai dalam {res['duration_sec']}s")
+    fact_rows = _query_scalar("SELECT count(*) FROM dw.fact_kunjungan;")
+    if fact_rows == 0:
+        raise RuntimeError(
+            "DW Job selesai tanpa error, tetapi dw.fact_kunjungan kosong. "
+            "Cek logs/pdi_dw.log dan isi stg.healthcare_raw."
+        )
+    logger.info(f"DW Job selesai dalam {res['duration_sec']}s ({fact_rows} baris fakta)")
+    res["fact_rows"] = fact_rows
     return res
 
 

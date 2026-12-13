@@ -42,17 +42,20 @@ Setting OBS: **Settings → Output → Output Mode: Simple → Recording → For
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+python -c "import psycopg2, dotenv, pandas, prefect; print('venv OK')"
 $env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
 
 docker compose up -d
 docker compose ps
 ```
 
+> **Wajib:** prompt harus diawali `(.venv)`. Kalau `python` masih memakai Python global, semua script akan gagal `ModuleNotFoundError: No module named 'dotenv' / 'psycopg2'`. Cek dengan `(Get-Command python).Source` — harus menunjuk ke `.venv\Scripts\python.exe`.
+
 Pastikan:
 
 - [ ] Container `hospital-pg` **Up**.
 - [ ] Prefect server jalan di terminal lain: `.\.venv\Scripts\prefect.exe server start`.
-- [ ] UI `http://127.0.0.1:4200` terbuka, tab **Flow Runs**, sudah ada run hijau (mis. `arcane-doberman` / run terbaru).
+- [ ] UI `http://127.0.0.1:4200` terbuka, tab **Flow Runs**, sudah ada run hijau (mis. `unbreakable-barnacle` / run COMPLETED terbaru).
 - [ ] Looker Studio terbuka dan sudah login, 4 scorecard terlihat.
 - [ ] VS Code terbuka di `README.md` (bagian **Architecture**).
 - [ ] Terminal sudah punya output `build_mart.py` dan `dq_checks_pg.py` (16/16 PASS).
@@ -208,6 +211,10 @@ prefect server start
 cd "D:\Kuliah\Yanu\Semester 5\Data Engineering\P5\hospital-pipeline"
 .\.venv\Scripts\Activate.ps1
 $env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
+
+# Cek cepat: harus menunjuk ke .venv dan mencetak "venv OK"
+(Get-Command python).Source
+python -c "import psycopg2, dotenv, pandas, prefect; print('venv OK')"
 ```
 
 **Sebelum rekam — jalankan berurutan:**
@@ -227,7 +234,11 @@ docker exec hospital-pg psql -U postgres -d hospital_dw -c "SELECT 'dim_date' AS
 # 4. Baseline Prefect (biar ada run hijau di UI)
 python orchestration\hospital_flow.py --dry-run
 python orchestration\hospital_flow.py
+```
 
+> **Kalau langkah 4 berhenti di `Build KPI Mart` dengan `Neither start nor end can be NaT`,** artinya `stg.healthcare_raw` kosong (0 baris). Jalankan ulang full flow; log Pan/Kitchen ada di `logs/pdi_staging.log` dan `logs/pdi_dw.log`. Jangan pernah menjalankan `etl/schema.sql`.
+
+```powershell
 # 5. Siapkan output yang akan ditunjukkan di video
 python etl\build_mart.py
 python dq_checks_pg.py
